@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent } from 'react'
-import { CloudCheck, Download, Smartphone, Upload, WifiOff } from 'lucide-react'
+import { Archive, CloudCheck, Download, Smartphone, Upload, WifiOff } from 'lucide-react'
 import type { Journal } from './journal'
 import { makeBackup, parseBackup, saveBackupFile } from './backup'
 import { ConfirmDialog, ErrorMessage } from './ui'
@@ -65,9 +65,9 @@ export function Settings({ journal, offlineReady, onRestore }: {
     <div className="narrow">
       <div className="page-heading"><div><h1>Ajustes</h1><p>Cuida tu diario y llévalo contigo.</p></div></div>
       <section className="settings-card" aria-labelledby="backup-title">
-        <h2 id="backup-title">Copia de seguridad</h2>
+        <h2 id="backup-title"><Archive size={21} aria-hidden="true" /> Copia de seguridad</h2>
         <p>Guarda tus visitas y fotos en un archivo ZIP para recuperarlas si cambias de teléfono.</p>
-        <div className="actions">
+        <div className="actions action-pair">
           <button type="button" className="button primary" disabled={busy} onClick={() => void prepare()}>
             <Download size={18} aria-hidden="true" /> {busy ? 'Un momento…' : 'Preparar copia'}
           </button>
@@ -88,7 +88,7 @@ export function Settings({ journal, offlineReady, onRestore }: {
         <ErrorMessage message={error} />
       </section>
       <section className="settings-card" aria-labelledby="installation-title">
-        <h2 id="installation-title"><Smartphone size={22} aria-hidden="true" /> En tu iPhone</h2>
+        <h2 id="installation-title"><Smartphone size={21} aria-hidden="true" /> En tu iPhone</h2>
         <p>Desde Safari, toca <strong>Compartir</strong>, selecciona <strong>Agregar a inicio</strong> y activa
           <strong> Abrir como app web</strong>.</p>
         <p className="offline-status" role="status">

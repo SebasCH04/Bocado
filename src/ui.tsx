@@ -90,7 +90,7 @@ export function ConfirmDialog({ title, children, action, danger, busy, onCancel,
     >
       <h2 id="dialog-title">{title}</h2>
       <p>{children}</p>
-      <div className="actions">
+      <div className="actions action-pair">
         <button type="button" className="button secondary" autoFocus disabled={busy} onClick={onCancel}>Cancelar</button>
         <button
           type="button" className={danger ? 'button danger' : 'button primary'} disabled={busy} onClick={onConfirm}

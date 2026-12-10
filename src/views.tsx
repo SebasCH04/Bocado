@@ -88,7 +88,7 @@ export function Places({ journal }: { journal: Journal }) {
   journal.visits.forEach(({ placeId }) => counts.set(placeId, (counts.get(placeId) ?? 0) + 1))
 
   return (
-    <>
+    <div className="narrow">
       <div className="page-heading">
         <div><h1>Lugares</h1><p>Encuentra los restaurantes que has guardado.</p></div>
       </div>
@@ -123,7 +123,7 @@ export function Places({ journal }: { journal: Journal }) {
           Tu primer lugar aparecerá al guardar una visita.
         </EmptyState>
       )}
-    </>
+    </div>
   )
 }
 
@@ -194,7 +194,7 @@ export function VisitDetail({ visit, place, onDelete }: { visit: Visit; place: P
           </article>
         ))}
       </div>
-      <div className="actions detail-actions">
+      <div className="actions action-pair detail-actions">
         <Link className="button secondary" to={'/visitas/' + visit.id + '/editar'}><Pencil size={17} aria-hidden="true" /> Editar</Link>
         <button className="button text-danger" type="button" onClick={() => setConfirm(true)}>
           <Trash2 size={17} aria-hidden="true" /> Eliminar

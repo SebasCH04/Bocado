@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { Camera, ImagePlus, MapPin, Plus, Star, X } from 'lucide-react'
+import { CalendarDays, Camera, ImagePlus, MapPin, Plus, Star, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { limits, searchable, today, validRating, type Dish, type Place, type Visit, type VisitInput } from './journal'
 import { preparePhoto } from './photos'
@@ -73,19 +73,24 @@ function DishFields({ dish, number, canRemove, update, pickPhoto, remove }: {
   const ratingLabel = 'rating-label-' + dish.id
 
   return (
-    <fieldset className="dish-fields">
-      <legend>Platillo {number}</legend>
-      {canRemove && (
-        <button type="button" className="inline-button remove-dish"
-          aria-label={'Quitar platillo ' + number} onClick={remove}>Quitar</button>
-      )}
+    <div className="dish-fields" role="group" aria-labelledby={'dish-heading-' + dish.id}>
+      <div className="dish-heading">
+        <h3 id={'dish-heading-' + dish.id}>Platillo {number}</h3>
+        {canRemove && (
+          <button type="button" className="inline-button remove-dish"
+            aria-label={'Quitar platillo ' + number} onClick={remove}>Quitar</button>
+        )}
+      </div>
       <label className="field">
         ¿Qué comiste?
         <input id={'dish-name-' + dish.id} value={dish.name} onChange={(e) => update({ name: e.target.value })}
           placeholder="Ej. Tacos de pescado" required maxLength={limits.dish} />
       </label>
       <div className="rating-field" role="radiogroup" aria-labelledby={ratingLabel} aria-required="true">
-        <span id={ratingLabel}>Calificación</span>
+        <div className="rating-label">
+          <span id={ratingLabel}>Calificación</span>
+          {dish.rating > 0 && <span className="rating-value" aria-hidden="true">{dish.rating}/5</span>}
+        </div>
         <div className="rating-buttons">
           {[1, 2, 3, 4, 5].map((star) => (
             <label key={star} className={'star-button' + (star <= dish.rating ? ' filled' : '')}>
@@ -96,7 +101,6 @@ function DishFields({ dish, number, canRemove, update, pickPhoto, remove }: {
               <Star size={26} aria-hidden="true" />
             </label>
           ))}
-          {dish.rating > 0 && <span className="rating-value" aria-hidden="true">{dish.rating}/5</span>}
         </div>
       </div>
       <label className="field">
@@ -115,7 +119,7 @@ function DishFields({ dish, number, canRemove, update, pickPhoto, remove }: {
             </button>
           </div>
         )}
-        <div className="actions">
+        <div className="actions action-pair">
           <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={pickPhoto} />
           <input ref={gallery} type="file" accept="image/*" hidden onChange={pickPhoto} />
           <button type="button" className="button secondary" disabled={dish.preparingPhoto}
@@ -124,13 +128,13 @@ function DishFields({ dish, number, canRemove, update, pickPhoto, remove }: {
           </button>
           <button type="button" className="button secondary" disabled={dish.preparingPhoto}
             onClick={() => gallery.current?.click()}>
-            <ImagePlus size={18} aria-hidden="true" /> Elegir de Fotos
+            <ImagePlus size={18} aria-hidden="true" /> Elegir foto
           </button>
         </div>
         {dish.preparingPhoto && <p className="meta" role="status">Preparando foto…</p>}
         <ErrorMessage message={dish.photoError} />
       </div>
-    </fieldset>
+    </div>
   )
 }
 
@@ -213,17 +217,20 @@ export function VisitForm({ places, initialVisit, initialPlace, cancelTo, onSave
         </div>
       </div>
       <form onSubmit={(event) => void submit(event)} className="visit-form">
-        <fieldset className="form-section" disabled={busy}>
-          <legend>Lugar</legend>
+        <fieldset className="form-section" aria-labelledby="visit-place-title" disabled={busy}>
+          <h2 id="visit-place-title">Lugar</h2>
           <PlaceField places={places} selected={place} name={name} area={area}
             setName={setName} setArea={setArea} choose={choosePlace} />
         </fieldset>
 
-        <fieldset className="form-section" disabled={busy}>
-          <legend>Tu experiencia</legend>
-          <label className="field date-field">
+        <fieldset className="form-section" aria-labelledby="visit-experience-title" disabled={busy}>
+          <h2 id="visit-experience-title">Tu experiencia</h2>
+          <label className="field">
             Fecha de la visita
-            <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+            <span className="date-control">
+              <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+              <CalendarDays className="date-icon" size={18} aria-hidden="true" />
+            </span>
           </label>
           <div className="dish-list">
             {dishes.map((dish, index) => (
@@ -239,7 +246,7 @@ export function VisitForm({ places, initialVisit, initialPlace, cancelTo, onSave
         </fieldset>
 
         <ErrorMessage message={error} />
-        <div className="actions form-actions">
+        <div className="actions action-pair form-actions">
           <button type="submit" className="button primary" disabled={busy || isPreparing}>
             {busy ? 'Guardando…' : initialVisit ? 'Guardar cambios' : 'Guardar visita'}
           </button>
