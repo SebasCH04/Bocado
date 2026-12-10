@@ -99,6 +99,20 @@ export async function saveVisit(input: VisitInput) {
     throw new Error('Escribe un nombre válido para el lugar.')
   }
 
+  for (const [index, dish] of dishes.entries()) {
+    const photo = dish.photo
+    if (!photo) continue
+
+    // WebKit can invalidate a rendered Blob when the same IndexedDB record is overwritten.
+    try {
+      const bytes = await photo.arrayBuffer()
+      if (bytes.byteLength !== photo.size) throw new Error('Incomplete photo data')
+      dish.photo = new Blob([bytes], { type: photo.type })
+    } catch {
+      throw new Error('No se pudo leer la foto del platillo ' + (index + 1) + '. Vuelve a abrir la visita e inténtalo de nuevo.')
+    }
+  }
+
   const db = await openJournal()
   const tx = db.transaction(['places', 'visits'], 'readwrite')
   const places = tx.objectStore('places')
