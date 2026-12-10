@@ -1,0 +1,141 @@
+import { useCallback, useEffect, useState } from 'react'
+import { CheckCircle2, RefreshCw, X } from 'lucide-react'
+import { Link, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useRegisterSW } from 'virtual:pwa-register/react'
+import { VisitForm } from './VisitForm'
+import { Settings } from './Settings'
+import { Diary, PlaceDetail, Places, VisitDetail } from './views'
+import { EmptyState, Shell } from './ui'
+import { deleteVisit, readJournal, replaceJournal, saveVisit } from './storage'
+import type { Journal, VisitInput } from './journal'
+
+function Missing() {
+  return <EmptyState title="Aquí no hay nada guardado" action={<Link className="button primary" to="/">Volver al diario</Link>}>
+    Es posible que hayas eliminado la visita o que se haya guardado en otro dispositivo.
+  </EmptyState>
+}
+
+function VisitRoute({ journal, onChange, mode }: {
+  journal: Journal; onChange: () => Promise<void>; mode: 'new' | 'edit' | 'detail'
+}) {
+  const { id } = useParams()
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const visit = journal.visits.find((item) => item.id === id)
+  const place = journal.places.find((item) => item.id === (visit?.placeId ?? params.get('lugar')))
+
+  async function save(input: VisitInput) {
+    const savedId = await saveVisit(input)
+    await onChange()
+    if (navigator.storage?.persist) void navigator.storage.persist().catch(() => false)
+    void navigate('/visitas/' + savedId, { replace: true })
+  }
+
+  if (mode === 'detail') {
+    if (!visit || !place) return <Missing />
+    return (
+      <VisitDetail visit={visit} place={place} onDelete={async () => {
+        await deleteVisit(visit.id)
+        await onChange()
+        void navigate('/', { replace: true })
+      }} />
+    )
+  }
+
+  if (mode === 'edit' && !visit) return <Missing />
+  const cancelTo = visit ? '/visitas/' + visit.id : place ? '/lugares/' + place.id : '/'
+  return <VisitForm key={visit?.id ?? ('new:' + (place?.id ?? ''))}
+    places={journal.places} initialVisit={visit} initialPlace={place} cancelTo={cancelTo} onSave={save} />
+}
+
+function PlaceRoute({ journal }: { journal: Journal }) {
+  const { id } = useParams()
+  const place = journal.places.find((item) => item.id === id)
+  return place ? <PlaceDetail place={place} journal={journal} /> : <Missing />
+}
+
+export function App() {
+  const [journal, setJournal] = useState<Journal>()
+  const [loadError, setLoadError] = useState(false)
+  const { pathname } = useLocation()
+  const [registered, setRegistered] = useState(() => Boolean(navigator.serviceWorker?.controller))
+  const {
+    offlineReady: [offlineReady, setOfflineReady],
+    needRefresh: [needRefresh],
+  } = useRegisterSW({
+    onNeedReload() {},
+    onRegisteredSW(_url, registration) {
+      if (registration?.active) setRegistered(true)
+    },
+    onOfflineReady() {
+      setRegistered(true)
+    },
+  })
+
+  const load = useCallback(async () => {
+    try {
+      setJournal(await readJournal())
+      setLoadError(false)
+    } catch {
+      setLoadError(true)
+    }
+  }, [])
+
+  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    window.scrollTo({ top: 0 })
+    document.getElementById('contenido')?.focus({ preventScroll: true })
+  }, [pathname])
+
+  async function applyUpdate() {
+    const registration = await navigator.serviceWorker.getRegistration()
+    const waiting = registration?.waiting
+    if (!waiting) {
+      window.location.reload()
+      return
+    }
+    navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload(), { once: true })
+    waiting.postMessage({ type: 'SKIP_WAITING' })
+  }
+
+  return (
+    <Shell>
+      {needRefresh && (
+        <div className="update-notice">
+          <span>Hay una nueva versión de Bocado.</span>
+          <button type="button" className="button secondary" onClick={() => void applyUpdate().catch(() => window.location.reload())}>
+            <RefreshCw size={16} aria-hidden="true" /> Actualizar
+          </button>
+        </div>
+      )}
+      {loadError ? (
+        <EmptyState title="No pudimos abrir el diario"
+          action={<button className="button secondary" type="button" onClick={() => void load()}>Volver a intentar</button>}>
+          Revisa si el navegador permite usar el almacenamiento de este sitio.
+        </EmptyState>
+      ) : !journal ? <p className="loading" role="status">Abriendo tu diario…</p> : (
+        <Routes>
+          <Route path="/" element={<Diary journal={journal} />} />
+          <Route path="/lugares" element={<Places journal={journal} />} />
+          <Route path="/lugares/:id" element={<PlaceRoute journal={journal} />} />
+          <Route path="/visitas/nueva" element={<VisitRoute journal={journal} onChange={load} mode="new" />} />
+          <Route path="/visitas/:id" element={<VisitRoute journal={journal} onChange={load} mode="detail" />} />
+          <Route path="/visitas/:id/editar" element={<VisitRoute journal={journal} onChange={load} mode="edit" />} />
+          <Route path="/ajustes" element={<Settings journal={journal} offlineReady={registered || offlineReady}
+            onRestore={async (data) => { await replaceJournal(data); await load() }} />} />
+          <Route path="*" element={<Missing />} />
+        </Routes>
+      )}
+      {offlineReady && (
+        <div className="toast" role="status">
+          <CheckCircle2 size={20} aria-hidden="true" />
+          <span>Listo para usar sin conexión</span>
+          <button type="button" className="icon-button" aria-label="Cerrar aviso" onClick={() => setOfflineReady(false)}>
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+    </Shell>
+  )
+}
