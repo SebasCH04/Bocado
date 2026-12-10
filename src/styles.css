@@ -2,12 +2,13 @@
   font-family: "DM Sans Variable", system-ui, sans-serif;
   font-synthesis: none;
   color: #2d241f;
-  background: var(--header-background);
+  background: var(--scroll-background);
   color-scheme: light;
   --ink: #2d241f;
   --muted: #6f6056;
   --paper: #f8f4ed;
   --header-background: #fcf8f1;
+  --scroll-background: var(--header-background);
   --surface: #fffdf8;
   --line: #e4dbce;
   --accent: #963f2e;
@@ -21,7 +22,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
-body { margin: 0; background: var(--header-background); }
+body { margin: 0; background: var(--scroll-background); }
 button, input, textarea { font: inherit; }
 button, input, textarea { min-width: 0; }
 button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
@@ -347,6 +348,7 @@ h1, h2, p, strong, small { overflow-wrap: anywhere; }
 .update-notice { flex-wrap: wrap; margin: 0 0 18px; padding: 9px 12px; }
 
 @media (max-width: 779px) {
+  :root.near-scroll-end { --scroll-background: var(--paper); }
   .shell:has(.visit-form) .tabs { display: none; }
   .shell:has(.visit-form) .workspace { padding-bottom: calc(35px + env(safe-area-inset-bottom)); }
 }

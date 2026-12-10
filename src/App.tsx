@@ -87,6 +87,34 @@ export function App() {
     document.getElementById('contenido')?.focus({ preventScroll: true })
   }, [pathname])
 
+  useEffect(() => {
+    const root = document.documentElement
+    let scrollEnd = 0
+
+    const updateBackground = () => {
+      const offset = window.scrollY
+      // Set the backdrop before iOS starts stretching the bottom edge.
+      root.classList.toggle('near-scroll-end', offset > 0 && offset >= scrollEnd - 48)
+    }
+    const updateScrollEnd = () => {
+      scrollEnd = root.scrollHeight - root.clientHeight
+      updateBackground()
+    }
+
+    updateScrollEnd()
+    const observer = new ResizeObserver(updateScrollEnd)
+    observer.observe(document.body)
+    window.addEventListener('resize', updateScrollEnd)
+    window.addEventListener('scroll', updateBackground, { passive: true })
+
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', updateScrollEnd)
+      window.removeEventListener('scroll', updateBackground)
+      root.classList.remove('near-scroll-end')
+    }
+  }, [])
+
   async function applyUpdate() {
     const registration = await navigator.serviceWorker.getRegistration()
     const waiting = registration?.waiting
