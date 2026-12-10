@@ -9,20 +9,34 @@ function VisitCards({ visits, places }: { visits: Visit[]; places: Place[] }) {
 
   return (
     <ul className="visit-grid">
-      {visits.map((visit) => (
-        <li key={visit.id}>
-          <Link className="visit-card" to={'/visitas/' + visit.id}>
-            {visit.photo && <Photo photo={visit.photo} alt="" className="card-photo" />}
-            <div className="visit-card-content">
-              <span className="meta">{formatDate(visit.date)}</span>
-              <h2>{visit.dish}</h2>
-              <span className="card-place"><MapPin size={15} aria-hidden="true" />{names.get(visit.placeId)}</span>
-              <Stars rating={visit.rating} />
-              {visit.note && <p className="card-note">{visit.note}</p>}
-            </div>
-          </Link>
-        </li>
-      ))}
+      {visits.map((visit) => {
+        const [first] = visit.dishes
+        const cover = visit.dishes.find((dish) => dish.photo)?.photo
+        const hasMultipleDishes = visit.dishes.length > 1
+
+        return (
+          <li key={visit.id}>
+            <Link className="visit-card" to={'/visitas/' + visit.id}>
+              {cover && <Photo photo={cover} alt="" className="card-photo" />}
+              <div className="visit-card-content">
+                <span className="meta">{formatDate(visit.date)}</span>
+                <h2>{hasMultipleDishes ? visit.dishes.length + ' platillos' : first.name}</h2>
+                <span className="card-place"><MapPin size={15} aria-hidden="true" />{names.get(visit.placeId)}</span>
+                {hasMultipleDishes ? (
+                  <ul className="card-dishes">
+                    {visit.dishes.map((dish) => <li key={dish.id}><span>{dish.name}</span><Stars rating={dish.rating} /></li>)}
+                  </ul>
+                ) : (
+                  <>
+                    <Stars rating={first.rating} />
+                    {first.note && <p className="card-note">{first.note}</p>}
+                  </>
+                )}
+              </div>
+            </Link>
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -135,6 +149,15 @@ export function VisitDetail({ visit, place, onDelete }: { visit: Visit; place: P
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const placeUrl = '/lugares/' + place.id
+  const hasMultipleDishes = visit.dishes.length > 1
+  const placeInfo = (
+    <>
+      <Link className="card-place" to={placeUrl}>
+        <MapPin size={19} aria-hidden="true" /> {hasMultipleDishes ? 'Ver lugar' : place.name}
+      </Link>
+      {place.area && <p className="meta">{place.area}</p>}
+    </>
+  )
 
   async function remove() {
     setBusy(true)
@@ -151,17 +174,26 @@ export function VisitDetail({ visit, place, onDelete }: { visit: Visit; place: P
     <div className="narrow">
       <BackLink to="/">Mi diario</BackLink>
       <div className="page-heading">
-        <div><h1>{visit.dish}</h1><p>{formatDate(visit.date)}</p></div>
+        <div><h1>{hasMultipleDishes ? place.name : visit.dishes[0].name}</h1><p>{formatDate(visit.date)}</p></div>
       </div>
-      <article className="detail">
-        {visit.photo && <Photo photo={visit.photo} alt={'Foto de ' + visit.dish} className="detail-photo" eager />}
-        <div className="detail-content">
-          <Link className="card-place" to={placeUrl}><MapPin size={19} aria-hidden="true" /> {place.name}</Link>
-          {place.area && <p className="meta">{place.area}</p>}
-          <Stars rating={visit.rating} />
-          {visit.note && <div className="detail-note"><h2>Comentario</h2><p>{visit.note}</p></div>}
-        </div>
-      </article>
+      {hasMultipleDishes && <div className="detail-location">{placeInfo}</div>}
+      <div className="detail-dishes">
+        {visit.dishes.map((dish) => (
+          <article className="detail" key={dish.id}>
+            {dish.photo && <Photo photo={dish.photo} alt={'Foto de ' + dish.name} className="detail-photo" eager />}
+            <div className="detail-content">
+              {hasMultipleDishes ? <h2>{dish.name}</h2> : placeInfo}
+              <Stars rating={dish.rating} />
+              {dish.note && (
+                <div className="detail-note">
+                  <p className="detail-note-label">Comentario</p>
+                  <p>{dish.note}</p>
+                </div>
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
       <div className="actions detail-actions">
         <Link className="button secondary" to={'/visitas/' + visit.id + '/editar'}><Pencil size={17} aria-hidden="true" /> Editar</Link>
         <button className="button text-danger" type="button" onClick={() => setConfirm(true)}>
@@ -172,7 +204,7 @@ export function VisitDetail({ visit, place, onDelete }: { visit: Visit; place: P
       {confirm && (
         <ConfirmDialog title="¿Eliminar esta visita?" action="Eliminar visita" danger busy={busy}
           onCancel={() => setConfirm(false)} onConfirm={() => void remove()}>
-          Se eliminarán la reseña y la foto de esta visita.
+          Se eliminarán los platillos y las fotos de esta visita.
         </ConfirmDialog>
       )}
     </div>

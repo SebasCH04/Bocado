@@ -8,7 +8,7 @@ Bocado es un diario gastronómico instalable desde Safari en el iPhone. Registra
 2. Toca **Compartir → Agregar a inicio**, activa **Abrir como app web** y confirma.
 3. Abre el ícono de Bocado con internet hasta ver **Listo para usar sin conexión**. El estado también aparece en **Ajustes**.
 
-Luego puedes abrir Bocado desde el ícono, registrar visitas y buscar incluso en modo avión. Las fotos de la galería deben estar descargadas en el dispositivo para elegirlas sin conexión.
+Luego puedes abrir Bocado desde el ícono, registrar visitas y buscar incluso en modo avión. En **Tu experiencia**, usa **Agregar platillo** para guardar varios en la misma visita. Cada platillo tiene sus propias estrellas, comentario y foto. Las fotos de la galería deben estar descargadas en el dispositivo para elegirlas sin conexión.
 
 El diario se guarda en el almacenamiento local del navegador para esa instalación. En **Ajustes → Preparar copia → Guardar en Archivos** puedes exportar un ZIP con tus visitas y fotos. Al restaurar una copia válida, Bocado pide confirmación antes de reemplazar el diario del dispositivo.
 

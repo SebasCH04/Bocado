@@ -1,7 +1,7 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { Camera, ImagePlus, MapPin, Star, X } from 'lucide-react'
+import { Camera, ImagePlus, MapPin, Plus, Star, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { limits, searchable, today, validRating, type Place, type Visit, type VisitInput } from './journal'
+import { limits, searchable, today, validRating, type Dish, type Place, type Visit, type VisitInput } from './journal'
 import { preparePhoto } from './photos'
 import { BackLink, ErrorMessage, Photo } from './ui'
 
@@ -54,6 +54,86 @@ function PlaceField({ places, selected, name, area, setName, setArea, choose }: 
   )
 }
 
+type DishDraft = Dish & { preparingPhoto?: boolean; photoError?: string }
+
+function newDish(): DishDraft {
+  return { id: crypto.randomUUID(), name: '', note: '', rating: 0 }
+}
+
+function DishFields({ dish, number, canRemove, update, pickPhoto, remove }: {
+  dish: DishDraft
+  number: number
+  canRemove: boolean
+  update: (changes: Partial<DishDraft>) => void
+  pickPhoto: (event: ChangeEvent<HTMLInputElement>) => void
+  remove: () => void
+}) {
+  const camera = useRef<HTMLInputElement>(null)
+  const gallery = useRef<HTMLInputElement>(null)
+  const ratingLabel = 'rating-label-' + dish.id
+
+  return (
+    <fieldset className="dish-fields">
+      <legend>Platillo {number}</legend>
+      {canRemove && (
+        <button type="button" className="inline-button remove-dish"
+          aria-label={'Quitar platillo ' + number} onClick={remove}>Quitar</button>
+      )}
+      <label className="field">
+        ¿Qué comiste?
+        <input id={'dish-name-' + dish.id} value={dish.name} onChange={(e) => update({ name: e.target.value })}
+          placeholder="Ej. Tacos de pescado" required maxLength={limits.dish} />
+      </label>
+      <div className="rating-field" role="radiogroup" aria-labelledby={ratingLabel} aria-required="true">
+        <span id={ratingLabel}>Calificación</span>
+        <div className="rating-buttons">
+          {[1, 2, 3, 4, 5].map((star) => (
+            <label key={star} className={'star-button' + (star <= dish.rating ? ' filled' : '')}>
+              <input type="radio" name={'rating-' + dish.id} value={star}
+                id={star === 1 ? 'dish-rating-' + dish.id : undefined}
+                aria-label={star + (star === 1 ? ' estrella' : ' estrellas')}
+                checked={dish.rating === star} onChange={() => update({ rating: star })} />
+              <Star size={26} aria-hidden="true" />
+            </label>
+          ))}
+          {dish.rating > 0 && <span className="rating-value" aria-hidden="true">{dish.rating}/5</span>}
+        </div>
+      </div>
+      <label className="field">
+        <span>Comentario <small>Opcional</small></span>
+        <textarea value={dish.note} onChange={(e) => update({ note: e.target.value })} rows={3}
+          placeholder="¿Qué te gustó de este platillo?" maxLength={limits.note} />
+      </label>
+      <div className="dish-photo">
+        <p className="field-label">Foto <small>Opcional</small></p>
+        {dish.photo && (
+          <div className="photo-preview">
+            <Photo photo={dish.photo} alt="Vista previa de la foto" eager />
+            <button type="button" className="icon-button remove-photo" aria-label="Quitar foto"
+              onClick={() => update({ photo: undefined })} disabled={dish.preparingPhoto}>
+              <X size={19} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        <div className="actions">
+          <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={pickPhoto} />
+          <input ref={gallery} type="file" accept="image/*" hidden onChange={pickPhoto} />
+          <button type="button" className="button secondary" disabled={dish.preparingPhoto}
+            onClick={() => camera.current?.click()}>
+            <Camera size={18} aria-hidden="true" /> Tomar foto
+          </button>
+          <button type="button" className="button secondary" disabled={dish.preparingPhoto}
+            onClick={() => gallery.current?.click()}>
+            <ImagePlus size={18} aria-hidden="true" /> Elegir de Fotos
+          </button>
+        </div>
+        {dish.preparingPhoto && <p className="meta" role="status">Preparando foto…</p>}
+        <ErrorMessage message={dish.photoError} />
+      </div>
+    </fieldset>
+  )
+}
+
 export function VisitForm({ places, initialVisit, initialPlace, cancelTo, onSave }: {
   places: Place[]
   initialVisit?: Visit
@@ -65,30 +145,34 @@ export function VisitForm({ places, initialVisit, initialPlace, cancelTo, onSave
   const [name, setName] = useState('')
   const [area, setArea] = useState('')
   const [date, setDate] = useState(initialVisit?.date ?? today())
-  const [dish, setDish] = useState(initialVisit?.dish ?? '')
-  const [note, setNote] = useState(initialVisit?.note ?? '')
-  const [rating, setRating] = useState(initialVisit?.rating ?? 0)
-  const [photo, setPhoto] = useState(initialVisit?.photo)
+  const [dishes, setDishes] = useState<DishDraft[]>(() => initialVisit?.dishes ?? [newDish()])
   const [busy, setBusy] = useState(false)
-  const [isPreparing, setIsPreparing] = useState(false)
   const [error, setError] = useState('')
-  const [photoError, setPhotoError] = useState('')
-  const camera = useRef<HTMLInputElement>(null)
-  const gallery = useRef<HTMLInputElement>(null)
-  const firstStar = useRef<HTMLInputElement>(null)
+  const isPreparing = dishes.some((dish) => dish.preparingPhoto)
 
-  async function pickPhoto(event: ChangeEvent<HTMLInputElement>) {
+  function updateDish(id: string, changes: Partial<DishDraft>) {
+    setDishes((current) => current.map((dish) => dish.id === id ? { ...dish, ...changes } : dish))
+  }
+
+  function addDish() {
+    const dish = newDish()
+    setDishes((current) => [...current, dish])
+    requestAnimationFrame(() => document.getElementById('dish-name-' + dish.id)?.focus())
+  }
+
+  async function pickPhoto(id: string, event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]
     event.currentTarget.value = ''
     if (!file) return
-    setPhotoError('')
-    setIsPreparing(true)
+
+    updateDish(id, { preparingPhoto: true, photoError: undefined })
     try {
-      setPhoto(await preparePhoto(file))
+      updateDish(id, { photo: await preparePhoto(file), preparingPhoto: false })
     } catch {
-      setPhotoError('No se pudo abrir la foto. Toma una nueva o elige otra de tu galería.')
-    } finally {
-      setIsPreparing(false)
+      updateDish(id, {
+        preparingPhoto: false,
+        photoError: 'No se pudo abrir la foto. Toma una nueva o elige otra de tu galería.',
+      })
     }
   }
 
@@ -96,17 +180,20 @@ export function VisitForm({ places, initialVisit, initialPlace, cancelTo, onSave
     event.preventDefault()
     if (busy || isPreparing) return
     setError('')
-    if (!validRating(rating)) {
-      setError('Elige una calificación de 1 a 5 estrellas.')
-      firstStar.current?.focus()
+    const unratedIndex = dishes.findIndex((dish) => !validRating(dish.rating))
+    if (unratedIndex !== -1) {
+      setError('Elige de 1 a 5 estrellas para el platillo ' + (unratedIndex + 1) + '.')
+      document.getElementById('dish-rating-' + dishes[unratedIndex].id)?.focus()
       return
     }
+
     setBusy(true)
     try {
       await onSave({
         id: initialVisit?.id,
         place: place ? { id: place.id } : { name, area },
-        date, dish, note, rating, photo,
+        date,
+        dishes: dishes.map(({ id, name, rating, note, photo }) => ({ id, name, rating, note, photo })),
       })
     } catch (failure) {
       const message = failure instanceof Error && !(failure instanceof DOMException)
@@ -126,70 +213,29 @@ export function VisitForm({ places, initialVisit, initialPlace, cancelTo, onSave
         </div>
       </div>
       <form onSubmit={(event) => void submit(event)} className="visit-form">
-        <fieldset className="form-section">
+        <fieldset className="form-section" disabled={busy}>
           <legend>Lugar</legend>
           <PlaceField places={places} selected={place} name={name} area={area}
             setName={setName} setArea={setArea} choose={choosePlace} />
         </fieldset>
 
-        <fieldset className="form-section">
+        <fieldset className="form-section" disabled={busy}>
           <legend>Tu experiencia</legend>
-          <div className="form-row">
-            <label className="field">
-              ¿Qué comiste?
-              <input value={dish} onChange={(e) => setDish(e.target.value)}
-                placeholder="Ej. Tacos de pescado" required maxLength={limits.dish} />
-            </label>
-            <label className="field date-field">
-              Fecha
-              <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-            </label>
-          </div>
-          <div className="rating-field" role="radiogroup" aria-labelledby="rating-label">
-            <span id="rating-label">Calificación</span>
-            <div className="rating-buttons">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <label key={star} className={'star-button' + (star <= rating ? ' filled' : '')}>
-                  <input type="radio" name="rating" value={star}
-                    ref={star === 1 ? firstStar : undefined}
-                    aria-label={star + (star === 1 ? ' estrella' : ' estrellas')}
-                    checked={rating === star} onChange={() => setRating(star)} />
-                  <Star size={26} aria-hidden="true" />
-                </label>
-              ))}
-              {rating > 0 && <span className="rating-value" aria-hidden="true">{rating}/5</span>}
-            </div>
-          </div>
-          <label className="field">
-            <span>Comentario <small>Opcional</small></span>
-            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3}
-              placeholder="¿Qué te gustó? ¿Qué pedirías la próxima vez?" maxLength={limits.note} />
+          <label className="field date-field">
+            Fecha de la visita
+            <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
-        </fieldset>
-
-        <fieldset className="form-section">
-          <legend>Foto <small>Opcional</small></legend>
-          {photo && (
-            <div className="photo-preview">
-              <Photo photo={photo} alt="Vista previa de la foto" eager />
-              <button type="button" className="icon-button remove-photo" aria-label="Quitar foto"
-                onClick={() => setPhoto(undefined)} disabled={isPreparing}>
-                <X size={19} aria-hidden="true" />
-              </button>
-            </div>
-          )}
-          <div className="actions">
-            <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void pickPhoto(e)} />
-            <input ref={gallery} type="file" accept="image/*" hidden onChange={(e) => void pickPhoto(e)} />
-            <button type="button" className="button secondary" disabled={isPreparing} onClick={() => camera.current?.click()}>
-              <Camera size={18} aria-hidden="true" /> Tomar foto
-            </button>
-            <button type="button" className="button secondary" disabled={isPreparing} onClick={() => gallery.current?.click()}>
-              <ImagePlus size={18} aria-hidden="true" /> Elegir de Fotos
-            </button>
+          <div className="dish-list">
+            {dishes.map((dish, index) => (
+              <DishFields key={dish.id} dish={dish} number={index + 1} canRemove={dishes.length > 1}
+                update={(changes) => updateDish(dish.id, changes)}
+                pickPhoto={(event) => void pickPhoto(dish.id, event)}
+                remove={() => setDishes((current) => current.filter((item) => item.id !== dish.id))} />
+            ))}
           </div>
-          {isPreparing && <p className="meta" role="status">Preparando foto…</p>}
-          <ErrorMessage message={photoError} />
+          <button type="button" className="button secondary add-dish" onClick={addDish}>
+            <Plus size={19} aria-hidden="true" /> Agregar platillo
+          </button>
         </fieldset>
 
         <ErrorMessage message={error} />

@@ -8,6 +8,20 @@ interface StoredPlace extends Place {
   key: string
 }
 
+type LegacyVisit = Omit<Visit, 'dishes'> & {
+  dish: string
+  note: string
+  rating: number
+  photo?: Blob
+}
+
+function normalizeVisit(record: Visit | LegacyVisit): Visit {
+  if ('dishes' in record) return record
+
+  const { dish, note, rating, photo, ...visit } = record
+  return { ...visit, dishes: [{ id: record.id, name: dish, note, rating, photo }] }
+}
+
 interface JournalDatabase extends DBSchema {
   places: {
     key: string
@@ -16,17 +30,19 @@ interface JournalDatabase extends DBSchema {
   }
   visits: {
     key: string
-    value: Visit
+    value: Visit | LegacyVisit
   }
 }
 
 let database: Promise<IDBPDatabase<JournalDatabase>> | undefined
 
 function openJournal() {
-  database ??= openDB<JournalDatabase>('bocado:' + import.meta.env.BASE_URL, 1, {
-    upgrade(db) {
-      db.createObjectStore('places', { keyPath: 'id' }).createIndex('byKey', 'key', { unique: true })
-      db.createObjectStore('visits', { keyPath: 'id' })
+  database ??= openDB<JournalDatabase>('bocado:' + import.meta.env.BASE_URL, 2, {
+    upgrade(db, oldVersion) {
+      if (oldVersion === 0) {
+        db.createObjectStore('places', { keyPath: 'id' }).createIndex('byKey', 'key', { unique: true })
+        db.createObjectStore('visits', { keyPath: 'id' })
+      }
     },
     blocking(_current, _next, event) {
       const connection = event.target as IDBDatabase
@@ -53,20 +69,28 @@ export async function readJournal(): Promise<Journal> {
   ])
   return {
     places: places.map(({ id, name, area }) => ({ id, name, area })),
-    visits: visits.sort(visitOrder),
+    visits: visits.map(normalizeVisit).sort(visitOrder),
   }
 }
 
 export async function saveVisit(input: VisitInput) {
-  const dish = input.dish.trim()
-  const note = input.note.trim()
   if (!validDate(input.date)) throw new Error('Elige una fecha válida.')
-  if (!dish || dish.length > limits.dish) throw new Error('Escribe qué comiste.')
-  if (!validRating(input.rating)) throw new Error('Elige una calificación de 1 a 5 estrellas.')
-  if (note.length > limits.note) throw new Error('El comentario es demasiado largo.')
-  if (input.photo && (input.photo.type !== 'image/jpeg' || input.photo.size > limits.photo)) {
-    throw new Error('No se pudo guardar la foto. Elige otra imagen.')
+  if (!input.dishes.length) throw new Error('Agrega al menos un platillo.')
+  if (new Set(input.dishes.map(({ id }) => id)).size !== input.dishes.length) {
+    throw new Error('No se pudo guardar la lista de platillos.')
   }
+  const dishes = input.dishes.map((dish, index) => {
+    const name = dish.name.trim()
+    const note = dish.note.trim()
+    const number = index + 1
+    if (!name || name.length > limits.dish) throw new Error('Escribe el nombre del platillo ' + number + '.')
+    if (!validRating(dish.rating)) throw new Error('Elige de 1 a 5 estrellas para el platillo ' + number + '.')
+    if (note.length > limits.note) throw new Error('El comentario del platillo ' + number + ' es demasiado largo.')
+    if (dish.photo && (dish.photo.type !== 'image/jpeg' || dish.photo.size > limits.photo)) {
+      throw new Error('No se pudo guardar la foto del platillo ' + number + '. Elige otra imagen.')
+    }
+    return { ...dish, name, note }
+  })
 
   const choice = input.place
   const name = 'name' in choice ? choice.name.trim() : ''
@@ -98,9 +122,8 @@ export async function saveVisit(input: VisitInput) {
 
     const id = previous?.id ?? crypto.randomUUID()
     await visits.put({
-      id, placeId, dish, note, date: input.date, rating: input.rating,
+      id, placeId, dishes, date: input.date,
       createdAt: previous?.createdAt ?? new Date().toISOString(),
-      photo: input.photo,
     })
     await tx.done
     return id

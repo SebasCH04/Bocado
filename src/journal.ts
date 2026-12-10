@@ -4,15 +4,20 @@ export interface Place {
   area: string
 }
 
+export interface Dish {
+  id: string
+  name: string
+  note: string
+  rating: number
+  photo?: Blob
+}
+
 export interface Visit {
   id: string
   placeId: string
   date: string
-  dish: string
-  note: string
-  rating: number
   createdAt: string
-  photo?: Blob
+  dishes: Dish[]
 }
 
 export interface Journal {
@@ -26,10 +31,7 @@ export interface VisitInput {
   id?: string
   place: PlaceChoice
   date: string
-  dish: string
-  note: string
-  rating: number
-  photo?: Blob
+  dishes: Dish[]
 }
 
 export const limits = {
