@@ -350,7 +350,9 @@ h1, h2, h3, p, strong, small { overflow-wrap: anywhere; }
 }
 .date-control { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
 .date-control input {
-  display: block;
+  /* Keep the native date value vertically centered in Safari on iOS. */
+  display: flex;
+  align-items: center;
   width: 100%;
   min-width: 0;
   padding: 0;
