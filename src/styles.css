@@ -2,11 +2,12 @@
   font-family: "DM Sans Variable", system-ui, sans-serif;
   font-synthesis: none;
   color: #2d241f;
-  background: #f8f4ed;
+  background: var(--header-background);
   color-scheme: light;
   --ink: #2d241f;
   --muted: #6f6056;
   --paper: #f8f4ed;
+  --header-background: #fcf8f1;
   --surface: #fffdf8;
   --line: #e4dbce;
   --accent: #963f2e;
@@ -20,7 +21,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
-body { margin: 0; }
+body { margin: 0; background: var(--header-background); }
 button, input, textarea { font: inherit; }
 button, input, textarea { min-width: 0; }
 button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
@@ -43,14 +44,14 @@ h1, h2, p, strong, small { overflow-wrap: anywhere; }
   white-space: nowrap;
 }
 
-.shell { min-height: 100svh; }
+.shell { min-height: 100svh; background: var(--paper); }
 .sidebar {
   display: flex;
   align-items: center;
   min-height: calc(72px + env(safe-area-inset-top));
   padding: env(safe-area-inset-top) max(22px, env(safe-area-inset-right)) 0 max(22px, env(safe-area-inset-left));
   border-bottom: 1px solid var(--line);
-  background: #fcf8f1;
+  background: var(--header-background);
 }
 .brand { display: inline-flex; align-items: center; gap: 11px; }
 .brand-mark {
