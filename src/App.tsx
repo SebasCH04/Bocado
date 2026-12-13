@@ -4,6 +4,7 @@ import { Link, Route, Routes, useLocation, useNavigate, useParams, useSearchPara
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { VisitForm } from './VisitForm'
 import { Settings } from './Settings'
+import { FoodHistory, FoodList, foodQueryString } from './Food'
 import { Diary, PlaceDetail, Places, VisitDetail } from './views'
 import { EmptyState, Shell } from './ui'
 import { deleteVisit, readJournal, replaceJournal, saveVisit } from './storage'
@@ -23,27 +24,33 @@ function VisitRoute({ journal, onChange, mode }: {
   const navigate = useNavigate()
   const visit = journal.visits.find((item) => item.id === id)
   const place = journal.places.find((item) => item.id === (visit?.placeId ?? params.get('lugar')))
+  const dishKey = visit ? params.get('platillo') : null
+  const query = params.get('q') ?? ''
+  const visitSearch = dishKey ? foodQueryString(query, dishKey) : ''
+  const foodBackTo = dishKey ? '/comida/platillo' + visitSearch : undefined
 
   async function save(input: VisitInput) {
     const savedId = await saveVisit(input)
     await onChange()
     if (navigator.storage?.persist) void navigator.storage.persist().catch(() => false)
-    void navigate('/visitas/' + savedId, { replace: true })
+    void navigate('/visitas/' + savedId + visitSearch, { replace: true })
   }
 
   if (mode === 'detail') {
     if (!visit || !place) return <Missing />
     return (
-      <VisitDetail visit={visit} place={place} onDelete={async () => {
-        await deleteVisit(visit.id)
-        await onChange()
-        void navigate('/', { replace: true })
-      }} />
+      <VisitDetail visit={visit} place={place} foodBackTo={foodBackTo}
+        editTo={'/visitas/' + visit.id + '/editar' + visitSearch}
+        onDelete={async () => {
+          await deleteVisit(visit.id)
+          await onChange()
+          void navigate(foodBackTo ? '/comida' + foodQueryString(query) : '/', { replace: true })
+        }} />
     )
   }
 
   if (mode === 'edit' && !visit) return <Missing />
-  const cancelTo = visit ? '/visitas/' + visit.id : place ? '/lugares/' + place.id : '/'
+  const cancelTo = visit ? '/visitas/' + visit.id + visitSearch : place ? '/lugares/' + place.id : '/'
   return <VisitForm key={visit?.id ?? ('new:' + (place?.id ?? ''))}
     places={journal.places} initialVisit={visit} initialPlace={place} cancelTo={cancelTo} onSave={save} />
 }
@@ -142,17 +149,21 @@ export function App() {
           Revisa si el navegador permite usar el almacenamiento de este sitio.
         </EmptyState>
       ) : !journal ? <p className="loading" role="status">Abriendo tu diario…</p> : (
-        <Routes>
-          <Route path="/" element={<Diary journal={journal} />} />
-          <Route path="/lugares" element={<Places journal={journal} />} />
-          <Route path="/lugares/:id" element={<PlaceRoute journal={journal} />} />
-          <Route path="/visitas/nueva" element={<VisitRoute journal={journal} onChange={load} mode="new" />} />
-          <Route path="/visitas/:id" element={<VisitRoute journal={journal} onChange={load} mode="detail" />} />
-          <Route path="/visitas/:id/editar" element={<VisitRoute journal={journal} onChange={load} mode="edit" />} />
-          <Route path="/ajustes" element={<Settings journal={journal} offlineReady={registered || offlineReady}
-            onRestore={async (data) => { await replaceJournal(data); await load() }} />} />
-          <Route path="*" element={<Missing />} />
-        </Routes>
+        <div key={pathname} className="route-content">
+          <Routes>
+            <Route path="/" element={<Diary journal={journal} />} />
+            <Route path="/lugares" element={<Places journal={journal} />} />
+            <Route path="/lugares/:id" element={<PlaceRoute journal={journal} />} />
+            <Route path="/comida" element={<FoodList journal={journal} />} />
+            <Route path="/comida/platillo" element={<FoodHistory journal={journal} />} />
+            <Route path="/visitas/nueva" element={<VisitRoute journal={journal} onChange={load} mode="new" />} />
+            <Route path="/visitas/:id" element={<VisitRoute journal={journal} onChange={load} mode="detail" />} />
+            <Route path="/visitas/:id/editar" element={<VisitRoute journal={journal} onChange={load} mode="edit" />} />
+            <Route path="/ajustes" element={<Settings journal={journal} offlineReady={registered || offlineReady}
+              onRestore={async (data) => { await replaceJournal(data); await load() }} />} />
+            <Route path="*" element={<Missing />} />
+          </Routes>
+        </div>
       )}
       {offlineReady && (
         <div className="toast" role="status">

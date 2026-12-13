@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { ArrowRight, ChevronRight, MapPin, Pencil, Plus, Search, Trash2, Utensils } from 'lucide-react'
+import { ArrowRight, ChevronRight, MapPin, Pencil, Plus, Trash2, Utensils } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { formatDate, searchable, type Journal, type Place, type Visit } from './journal'
-import { BackLink, ConfirmDialog, EmptyState, ErrorMessage, Photo, Stars } from './ui'
+import { BackLink, ConfirmDialog, EmptyState, ErrorMessage, Photo, SearchBox, Stars } from './ui'
 
 function VisitCards({ visits, places }: { visits: Visit[]; places: Place[] }) {
   const names = new Map(places.map((place) => [place.id, place.name]))
@@ -92,11 +92,7 @@ export function Places({ journal }: { journal: Journal }) {
       <div className="page-heading">
         <div><h1>Lugares</h1><p>Encuentra los restaurantes que has guardado.</p></div>
       </div>
-      <label className="search-box">
-        <Search size={20} aria-hidden="true" />
-        <span className="sr-only">Buscar por nombre o zona</span>
-        <input type="search" placeholder="Buscar por nombre o zona" value={query} onChange={(e) => setQuery(e.target.value)} />
-      </label>
+      <SearchBox label="Buscar por nombre o zona" value={query} onChange={setQuery} />
       {places.length ? (
         <ul className="place-list">
           {places.map((place) => {
@@ -144,7 +140,9 @@ export function PlaceDetail({ place, journal }: { place: Place; journal: Journal
   )
 }
 
-export function VisitDetail({ visit, place, onDelete }: { visit: Visit; place: Place; onDelete: () => Promise<void> }) {
+export function VisitDetail({ visit, place, foodBackTo, editTo, onDelete }: {
+  visit: Visit; place: Place; foodBackTo?: string; editTo: string; onDelete: () => Promise<void>
+}) {
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -172,7 +170,7 @@ export function VisitDetail({ visit, place, onDelete }: { visit: Visit; place: P
 
   return (
     <div className="narrow">
-      <BackLink to="/">Mi diario</BackLink>
+      <BackLink to={foodBackTo ?? '/'}>{foodBackTo ? 'Comida' : 'Mi diario'}</BackLink>
       <div className="page-heading">
         <div><h1>{hasMultipleDishes ? place.name : visit.dishes[0].name}</h1><p>{formatDate(visit.date)}</p></div>
       </div>
@@ -195,7 +193,7 @@ export function VisitDetail({ visit, place, onDelete }: { visit: Visit; place: P
         ))}
       </div>
       <div className="actions action-pair detail-actions">
-        <Link className="button secondary" to={'/visitas/' + visit.id + '/editar'}><Pencil size={17} aria-hidden="true" /> Editar</Link>
+        <Link className="button secondary" to={editTo}><Pencil size={17} aria-hidden="true" /> Editar</Link>
         <button className="button text-danger" type="button" onClick={() => setConfirm(true)}>
           <Trash2 size={17} aria-hidden="true" /> Eliminar
         </button>

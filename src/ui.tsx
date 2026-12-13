@@ -1,14 +1,22 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, BookOpen, MapPin, Plus, Settings, Star, Utensils } from 'lucide-react'
-import { Link, NavLink } from 'react-router-dom'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { ArrowLeft, BookOpen, MapPin, Plus, Search, Settings, Star, Utensils } from 'lucide-react'
+import { Link, matchPath, useLocation } from 'react-router-dom'
 
 const tabs = [
   { to: '/', label: 'Diario', Icon: BookOpen },
   { to: '/lugares', label: 'Lugares', Icon: MapPin },
+  { to: '/comida', label: 'Comida', Icon: Utensils },
   { to: '/ajustes', label: 'Ajustes', Icon: Settings },
 ]
 
 export function Shell({ children }: { children: ReactNode }) {
+  const { pathname, search } = useLocation()
+  const isVisit = matchPath('/visitas/*', pathname)
+  const visitTab = new URLSearchParams(search).has('platillo') ? '/comida' : '/'
+  const tabPath = isVisit ? visitTab : pathname
+  const activeTab = tabs.findIndex(({ to }) => matchPath({ path: to, end: to === '/' }, tabPath))
+  const tabStyle = { '--tab-count': tabs.length, '--tab-index': Math.max(0, activeTab) } as CSSProperties
+
   return (
     <div className="shell">
       <header className="sidebar">
@@ -17,12 +25,16 @@ export function Shell({ children }: { children: ReactNode }) {
           <span className="brand-name">Bocado<span>.</span></span>
         </Link>
         <nav className="tabs" aria-label="Navegación principal">
-          {tabs.map(({ to, label, Icon }) => (
-            <NavLink key={to} to={to} end={to === '/'}>
-              <Icon size={21} aria-hidden="true" />
-              {label}
-            </NavLink>
-          ))}
+          <div className="tab-track" style={tabStyle} data-active={activeTab >= 0}>
+            <span className="tab-indicator" aria-hidden="true" />
+            {tabs.map(({ to, label, Icon }, index) => (
+              <Link key={to} to={to} className={index === activeTab ? 'active' : undefined}
+                aria-current={index === activeTab ? (pathname === to ? 'page' : 'location') : undefined}>
+                <Icon size={21} aria-hidden="true" />
+                {label}
+              </Link>
+            ))}
+          </div>
         </nav>
         <Link className="button primary sidebar-new" to="/visitas/nueva">
           <Plus size={20} aria-hidden="true" /> Nueva visita
@@ -35,6 +47,18 @@ export function Shell({ children }: { children: ReactNode }) {
 
 export function BackLink({ to, children = 'Volver' }: { to: string; children?: ReactNode }) {
   return <Link className="back-link" to={to}><ArrowLeft size={18} aria-hidden="true" />{children}</Link>
+}
+
+export function SearchBox({ label, value, onChange }: {
+  label: string; value: string; onChange: (value: string) => void
+}) {
+  return (
+    <label className="search-box">
+      <Search size={20} aria-hidden="true" />
+      <span className="sr-only">{label}</span>
+      <input type="search" placeholder={label} value={value} onChange={(event) => onChange(event.target.value)} />
+    </label>
+  )
 }
 
 export function Stars({ rating }: { rating: number }) {

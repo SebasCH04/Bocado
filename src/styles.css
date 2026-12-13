@@ -79,16 +79,34 @@ h1, h2, h3, p, strong, small { overflow-wrap: anywhere; }
   position: fixed;
   z-index: 5;
   inset: auto 0 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
   min-height: calc(var(--nav-height) + env(safe-area-inset-bottom));
   padding: 7px max(10px, env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom))
     max(10px, env(safe-area-inset-left));
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
+.tab-track {
+  --tab-gap: 6px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--tab-count), minmax(0, 1fr));
+  gap: var(--tab-gap);
+  min-height: calc(var(--nav-height) - 15px);
+}
+.tab-indicator {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: calc((100% - (var(--tab-count) - 1) * var(--tab-gap)) / var(--tab-count));
+  border-radius: var(--control-radius);
+  background: var(--tint);
+  pointer-events: none;
+  transform: translateX(calc(var(--tab-index) * (100% + var(--tab-gap))));
+  transition: transform 230ms cubic-bezier(.2, .75, .25, 1), opacity 140ms ease-out;
+}
+.tab-track[data-active="false"] .tab-indicator { opacity: 0; }
 .tabs a {
+  position: relative;
   display: flex;
   min-height: var(--control-height);
   align-items: center;
@@ -101,8 +119,9 @@ h1, h2, h3, p, strong, small { overflow-wrap: anywhere; }
   font-size: .8rem;
   font-weight: 700;
   line-height: 1.2;
+  transition: color 150ms ease-out;
 }
-.tabs a.active { background: var(--tint); color: var(--accent); }
+.tabs a.active { color: var(--accent); }
 .button.sidebar-new { display: none; }
 
 .workspace {
@@ -168,7 +187,10 @@ h1, h2, h3, p, strong, small { overflow-wrap: anywhere; }
 .button.primary, .button.danger { background: var(--accent); color: #fffaf2; }
 .button.primary:hover, .button.danger:hover { background: var(--accent-hover); }
 .button.secondary { border-color: var(--control-line); background: var(--surface); }
-.button.secondary:hover, .tabs a:not(.active):hover { background: #f3ece2; }
+.button.secondary:hover { background: #f3ece2; }
+@media (hover: hover) {
+  .tabs a:not(.active):hover { background: #f3ece2; }
+}
 .button.text-danger { border-color: var(--line); color: var(--accent); }
 .button.text-danger:hover { border-color: var(--tint); background: var(--tint); }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -536,13 +558,16 @@ h1, h2, h3, p, strong, small { overflow-wrap: anywhere; }
   .sidebar .brand { margin: 0 8px; }
   .tabs {
     position: static;
-    grid-template-columns: 1fr;
+    min-height: 0;
     margin: 40px 0 16px;
     padding: 0;
     border: 0;
     background: transparent;
   }
+  .tab-track { grid-template-columns: 1fr; min-height: 0; }
+  .tab-indicator { display: none; }
   .tabs a { justify-content: flex-start; flex-direction: row; gap: 11px; padding: 10px 13px; font-size: 1rem; }
+  .tabs a.active { background: var(--tint); }
   .button.sidebar-new { display: inline-flex; margin: 10px 0; }
   .workspace { padding: 48px clamp(28px, 5vw, 72px); }
   .page-heading { margin-bottom: 32px; }
@@ -553,6 +578,28 @@ h1, h2, h3, p, strong, small { overflow-wrap: anywhere; }
   .intro h2 { margin-top: 17px; }
   .intro .button { margin-top: 24px; }
   html { scroll-padding-bottom: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes content-reveal {
+    from { opacity: 0; transform: translateY(7px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .route-content :is(.back-link, .page-heading, .section-title, .search-box, .intro, .empty-state,
+    .settings-card, .detail-location, .detail-actions),
+  .route-content :is(.visit-grid, .place-list, .detail-dishes, .visit-form) > * {
+    animation: content-reveal 190ms cubic-bezier(.2, .65, .25, 1) var(--reveal-delay, 0ms) backwards;
+  }
+
+  .route-content .back-link + .page-heading { --reveal-delay: 18ms; }
+  .route-content :is(.section-title, .search-box, .detail-location) { --reveal-delay: 28ms; }
+  .route-content :is(.intro, .empty-state, .settings-card),
+  .route-content :is(.visit-grid, .place-list, .detail-dishes, .visit-form) > * { --reveal-delay: 54ms; }
+  .route-content .settings-card + .settings-card,
+  .route-content :is(.visit-grid, .place-list, .detail-dishes, .visit-form) > :nth-child(2) { --reveal-delay: 72ms; }
+  .route-content .detail-actions,
+  .route-content :is(.visit-grid, .place-list, .detail-dishes, .visit-form) > :nth-child(n + 3) { --reveal-delay: 90ms; }
 }
 
 @media (prefers-reduced-motion: reduce) {
