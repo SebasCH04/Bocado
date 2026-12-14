@@ -1,21 +1,23 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import {
-  limits, placeKey, validDate, validRating, visitOrder,
-  type Journal, type Place, type Visit, type VisitInput,
+  limits, placeKey, sameVisitLocation, validDate, validRating, validVisitLocation, visitOrder,
+  type Journal, type Place, type Visit, type VisitInput, type VisitLocation,
 } from './journal'
 
 interface StoredPlace extends Place {
   key: string
 }
 
-type LegacyVisit = Omit<Visit, 'dishes'> & {
+type StoredVisit = Omit<Visit, 'mapPreview'>
+
+type LegacyVisit = Omit<StoredVisit, 'dishes'> & {
   dish: string
   note: string
   rating: number
   photo?: Blob
 }
 
-function normalizeVisit(record: Visit | LegacyVisit): Visit {
+function normalizeVisit(record: StoredVisit | LegacyVisit): StoredVisit {
   if ('dishes' in record) return record
 
   const { dish, note, rating, photo, ...visit } = record
@@ -30,19 +32,24 @@ interface JournalDatabase extends DBSchema {
   }
   visits: {
     key: string
-    value: Visit | LegacyVisit
+    value: StoredVisit | LegacyVisit
+  }
+  mapPreviews: {
+    key: string
+    value: { visitId: string; image: Blob }
   }
 }
 
 let database: Promise<IDBPDatabase<JournalDatabase>> | undefined
 
 function openJournal() {
-  database ??= openDB<JournalDatabase>('bocado:' + import.meta.env.BASE_URL, 2, {
+  database ??= openDB<JournalDatabase>('bocado:' + import.meta.env.BASE_URL, 3, {
     upgrade(db, oldVersion) {
       if (oldVersion === 0) {
         db.createObjectStore('places', { keyPath: 'id' }).createIndex('byKey', 'key', { unique: true })
         db.createObjectStore('visits', { keyPath: 'id' })
       }
+      if (oldVersion < 3) db.createObjectStore('mapPreviews', { keyPath: 'visitId' })
     },
     blocking(_current, _next, event) {
       const connection = event.target as IDBDatabase
@@ -61,19 +68,26 @@ function openJournal() {
 
 export async function readJournal(): Promise<Journal> {
   const db = await openJournal()
-  const tx = db.transaction(['places', 'visits'])
-  const [places, visits] = await Promise.all([
+  const tx = db.transaction(['places', 'visits', 'mapPreviews'])
+  const [places, visits, previews] = await Promise.all([
     tx.objectStore('places').getAll(),
     tx.objectStore('visits').getAll(),
+    tx.objectStore('mapPreviews').getAll(),
     tx.done,
   ])
+  const previewByVisit = new Map(previews.map(({ visitId, image }) => [visitId, image]))
   return {
     places: places.map(({ id, name, area }) => ({ id, name, area })),
-    visits: visits.map(normalizeVisit).sort(visitOrder),
+    visits: visits.map((record) => {
+      const visit = normalizeVisit(record)
+      return visit.location ? { ...visit, mapPreview: previewByVisit.get(visit.id) } : visit
+    }).sort(visitOrder),
   }
 }
 
 export async function saveVisit(input: VisitInput) {
+  const { location } = input
+  if (location !== undefined && !validVisitLocation(location)) throw new Error('Elige una ubicación válida.')
   if (!validDate(input.date)) throw new Error('Elige una fecha válida.')
   if (!input.dishes.length) throw new Error('Agrega al menos un platillo.')
   if (new Set(input.dishes.map(({ id }) => id)).size !== input.dishes.length) {
@@ -114,7 +128,7 @@ export async function saveVisit(input: VisitInput) {
   }
 
   const db = await openJournal()
-  const tx = db.transaction(['places', 'visits'], 'readwrite')
+  const tx = db.transaction(['places', 'visits', 'mapPreviews'], 'readwrite')
   const places = tx.objectStore('places')
   const visits = tx.objectStore('visits')
 
@@ -136,9 +150,12 @@ export async function saveVisit(input: VisitInput) {
 
     const id = previous?.id ?? crypto.randomUUID()
     await visits.put({
-      id, placeId, dishes, date: input.date,
+      id, placeId, dishes, location, date: input.date,
       createdAt: previous?.createdAt ?? new Date().toISOString(),
     })
+    if (previous && !sameVisitLocation(previous.location, location)) {
+      await tx.objectStore('mapPreviews').delete(id)
+    }
     await tx.done
     return id
   } catch (error) {
@@ -147,21 +164,45 @@ export async function saveVisit(input: VisitInput) {
   }
 }
 
+export async function saveMapPreview(id: string, location: VisitLocation, image: Blob) {
+  if (image.type !== 'image/jpeg' || image.size < 4 || image.size > limits.mapPreview) {
+    throw new Error('La imagen del mapa no es válida.')
+  }
+  const db = await openJournal()
+  // A preview download must not overwrite edits or recreate a deleted visit.
+  const tx = db.transaction(['visits', 'mapPreviews'], 'readwrite')
+  const visit = await tx.objectStore('visits').get(id)
+  if (visit && sameVisitLocation(visit.location, location)) {
+    await tx.objectStore('mapPreviews').put({ visitId: id, image })
+  }
+  await tx.done
+}
+
 export async function deleteVisit(id: string) {
   const db = await openJournal()
-  await db.delete('visits', id)
+  const tx = db.transaction(['visits', 'mapPreviews'], 'readwrite')
+  await Promise.all([
+    tx.objectStore('visits').delete(id),
+    tx.objectStore('mapPreviews').delete(id),
+    tx.done,
+  ])
 }
 
 export async function replaceJournal(journal: Journal) {
   const db = await openJournal()
-  const tx = db.transaction(['places', 'visits'], 'readwrite')
+  const tx = db.transaction(['places', 'visits', 'mapPreviews'], 'readwrite')
   const places = tx.objectStore('places')
   const visits = tx.objectStore('visits')
-  await Promise.all([
+  const previews = tx.objectStore('mapPreviews')
+  const writes: Promise<unknown>[] = [
     places.clear(),
     visits.clear(),
+    previews.clear(),
     ...journal.places.map((place) => places.add({ ...place, key: placeKey(place.name, place.area) })),
-    ...journal.visits.map((visit) => visits.add(visit)),
-    tx.done,
-  ])
+  ]
+  for (const { mapPreview, ...visit } of journal.visits) {
+    writes.push(visits.add(visit))
+    if (visit.location && mapPreview) writes.push(previews.add({ visitId: visit.id, image: mapPreview }))
+  }
+  await Promise.all([...writes, tx.done])
 }

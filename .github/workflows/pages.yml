@@ -28,6 +28,7 @@ jobs:
       - run: npm run build
         env:
           BOCADO_BASE: ${{ steps.pages.outputs.base_path }}/
+          VITE_GEOAPIFY_KEY: ${{ secrets.VITE_GEOAPIFY_KEY }}
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

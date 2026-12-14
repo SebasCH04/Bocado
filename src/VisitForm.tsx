@@ -2,6 +2,7 @@ import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { CalendarDays, Camera, ImagePlus, MapPin, Plus, Star, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { limits, searchable, today, validRating, type Dish, type Place, type Visit, type VisitInput } from './journal'
+import { LocationPicker } from './LocationPicker'
 import { preparePhoto } from './photos'
 import { BackLink, ErrorMessage, Photo } from './ui'
 
@@ -149,6 +150,9 @@ export function VisitForm({ places, initialVisit, initialPlace, cancelTo, onSave
   const [name, setName] = useState('')
   const [area, setArea] = useState('')
   const [date, setDate] = useState(initialVisit?.date ?? today())
+  const [location, setLocation] = useState(initialVisit?.location)
+  const [choosingLocation, setChoosingLocation] = useState(false)
+  const locationButton = useRef<HTMLButtonElement>(null)
   const [dishes, setDishes] = useState<DishDraft[]>(() => initialVisit?.dishes ?? [newDish()])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -197,6 +201,7 @@ export function VisitForm({ places, initialVisit, initialPlace, cancelTo, onSave
         id: initialVisit?.id,
         place: place ? { id: place.id } : { name, area },
         date,
+        location,
         dishes: dishes.map(({ id, name, rating, note, photo }) => ({ id, name, rating, note, photo })),
       })
     } catch (failure) {
@@ -221,6 +226,24 @@ export function VisitForm({ places, initialVisit, initialPlace, cancelTo, onSave
           <h2 id="visit-place-title">Lugar</h2>
           <PlaceField places={places} selected={place} name={name} area={area}
             setName={setName} setArea={setArea} choose={choosePlace} />
+          <div className="location-field">
+            <p className="location-field-label">Ubicación <small>Opcional</small></p>
+            {location && <p className="meta" role="status">
+              Punto elegido. {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
+            </p>}
+            <div className="actions action-pair">
+              <button type="button" className="button secondary" ref={locationButton}
+                onClick={() => setChoosingLocation(true)}>
+                <MapPin size={18} aria-hidden="true" /> {location ? 'Cambiar ubicación' : 'Agregar ubicación'}
+              </button>
+              {location && (
+                <button type="button" className="button text-danger" onClick={() => {
+                  setLocation(undefined)
+                  locationButton.current?.focus()
+                }}>Quitar ubicación</button>
+              )}
+            </div>
+          </div>
         </fieldset>
 
         <fieldset className="form-section" aria-labelledby="visit-experience-title" disabled={busy}>
@@ -253,6 +276,13 @@ export function VisitForm({ places, initialVisit, initialPlace, cancelTo, onSave
           <Link className="button secondary" to={cancelTo}>Cancelar</Link>
         </div>
       </form>
+      {choosingLocation && (
+        <LocationPicker initial={location} placeQuery={[place?.name ?? name, place?.area ?? area].join(' ').trim()}
+          onCancel={() => setChoosingLocation(false)} onConfirm={(point) => {
+            setLocation(point)
+            setChoosingLocation(false)
+          }} />
+      )}
     </div>
   )
 }

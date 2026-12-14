@@ -2,7 +2,7 @@ import {
   BlobReader, BlobWriter, TextReader, TextWriter, ZipReader, ZipWriter, type FileEntry,
 } from '@zip.js/zip.js'
 import {
-  limits, placeKey, today, validDate, validRating,
+  limits, placeKey, today, validDate, validRating, validVisitLocation,
   type Dish, type Journal, type Place, type Visit,
 } from './journal'
 
@@ -12,40 +12,49 @@ const manifestName = 'bocado.json'
 const zipOptions = { useWebWorkers: false }
 
 type BackupDish = Omit<Dish, 'photo'> & { photo?: string }
-type BackupVisit = Omit<Visit, 'dishes'> & { dishes: BackupDish[] }
+type BackupVisit = Omit<Visit, 'dishes' | 'mapPreview'> & { dishes: BackupDish[]; mapPreview?: string }
 
 function imagePath(visitId: string, dishId: string) {
   return 'fotos/' + visitId + '-' + dishId + '.jpg'
 }
 
+function mapPath(visitId: string) {
+  return 'mapas/' + visitId + '.jpg'
+}
+
 export async function makeBackup(journal: Journal) {
-  const photos: { name: string; photo: Blob }[] = []
-  const visits: BackupVisit[] = journal.visits.map(({ dishes, ...visit }) => ({
-    ...visit,
-    dishes: dishes.map(({ photo, ...dish }) => {
-      if (!photo) return dish
-      const name = imagePath(visit.id, dish.id)
-      photos.push({ name, photo })
-      return { ...dish, photo: name }
-    }),
-  }))
+  const images: { name: string; image: Blob }[] = []
+  const visits: BackupVisit[] = journal.visits.map(({ dishes, mapPreview, ...visit }) => {
+    const savedMap = visit.location && mapPreview ? mapPath(visit.id) : undefined
+    if (savedMap && mapPreview) images.push({ name: savedMap, image: mapPreview })
+    return {
+      ...visit,
+      mapPreview: savedMap,
+      dishes: dishes.map(({ photo, ...dish }) => {
+        if (!photo) return dish
+        const name = imagePath(visit.id, dish.id)
+        images.push({ name, image: photo })
+        return { ...dish, photo: name }
+      }),
+    }
+  })
   const manifest = JSON.stringify({
     format: 'bocado',
-    version: 2,
+    version: 3,
     places: journal.places,
     visits,
   })
 
   const dataSize = new Blob([manifest]).size
-  const photoSize = photos.reduce((sum, { photo }) => sum + photo.size, 0)
-  if (dataSize > manifestLimit || dataSize + photoSize > fileLimit) {
+  const imageSize = images.reduce((sum, { image }) => sum + image.size, 0)
+  if (dataSize > manifestLimit || dataSize + imageSize > fileLimit) {
     throw new Error('El diario supera el tamaño admitido para una copia.')
   }
 
   const writer = new ZipWriter(new BlobWriter('application/zip'), { ...zipOptions, level: 0 })
   await writer.add(manifestName, new TextReader(manifest))
-  for (const { name, photo } of photos) {
-    await writer.add(name, new BlobReader(photo))
+  for (const { name, image } of images) {
+    await writer.add(name, new BlobReader(image))
   }
   const blob = await writer.close()
   if (blob.size > fileLimit) throw new Error('El diario supera el tamaño admitido para una copia.')
@@ -81,7 +90,7 @@ function parseDish(row: Record<string, unknown>, id: string, expectedPhoto: stri
   return { id, name, note, rating, photo }
 }
 
-function parseDishes(row: Record<string, unknown>, visitId: string, version: 1 | 2): BackupDish[] {
+function parseDishes(row: Record<string, unknown>, visitId: string, version: 1 | 2 | 3): BackupDish[] {
   if (version === 1) {
     return [parseDish({ ...row, name: row.dish }, visitId, 'fotos/' + visitId + '.jpg')]
   }
@@ -99,7 +108,7 @@ function parseDishes(row: Record<string, unknown>, visitId: string, version: 1 |
 function parseManifest(text: string): { places: Place[]; visits: BackupVisit[] } {
   const data = object(JSON.parse(text))
   const version = data.version
-  if (data.format !== 'bocado' || (version !== 1 && version !== 2) || !Array.isArray(data.places)
+  if (data.format !== 'bocado' || (version !== 1 && version !== 2 && version !== 3) || !Array.isArray(data.places)
     || !Array.isArray(data.visits)) invalidBackup()
 
   const placeIds = new Set<string>()
@@ -127,15 +136,23 @@ function parseManifest(text: string): { places: Place[]; visits: BackupVisit[] }
     if (visitIds.has(id) || !placeIds.has(placeId) || !validDate(date)
       || Number.isNaN(timestamp.getTime()) || timestamp.toISOString() !== createdAt) invalidBackup()
     visitIds.add(id)
-    return { id, placeId, date, createdAt, dishes: parseDishes(row, id, version) }
+    const location = version === 3 ? row.location : undefined
+    const mapPreview = version === 3 ? row.mapPreview : undefined
+    if (location !== undefined && !validVisitLocation(location)) invalidBackup()
+    if (mapPreview !== undefined && (!location || mapPreview !== mapPath(id))) invalidBackup()
+    return {
+      id, placeId, date, createdAt, dishes: parseDishes(row, id, version),
+      location: location && { latitude: location.latitude, longitude: location.longitude },
+      mapPreview,
+    }
   })
 
   return { places, visits }
 }
 
-async function readPhoto(entries: Map<string, FileEntry>, path: string) {
+async function readJpeg(entries: Map<string, FileEntry>, path: string, maxSize: number) {
   const entry = entries.get(path)
-  if (!entry || entry.uncompressedSize < 4 || entry.uncompressedSize > limits.photo) invalidBackup()
+  if (!entry || entry.uncompressedSize < 4 || entry.uncompressedSize > maxSize) invalidBackup()
   const photo = await entry.getData(new BlobWriter('image/jpeg'), { checkSignature: true })
   const header = new Uint8Array(await photo.slice(0, 3).arrayBuffer())
   if (header[0] !== 255 || header[1] !== 216 || header[2] !== 255) invalidBackup()
@@ -162,12 +179,13 @@ export async function parseBackup(file: File): Promise<Journal> {
     entries.delete(manifestName)
 
     const restored: Visit[] = []
-    for (const { dishes, ...visit } of visits) {
+    for (const { dishes, mapPreview, ...visit } of visits) {
       const restoredDishes: Dish[] = []
       for (const { photo, ...dish } of dishes) {
-        restoredDishes.push({ ...dish, photo: photo ? await readPhoto(entries, photo) : undefined })
+        restoredDishes.push({ ...dish, photo: photo ? await readJpeg(entries, photo, limits.photo) : undefined })
       }
-      restored.push({ ...visit, dishes: restoredDishes })
+      const image = mapPreview ? await readJpeg(entries, mapPreview, limits.mapPreview) : undefined
+      restored.push({ ...visit, dishes: restoredDishes, mapPreview: image })
     }
     if (entries.size !== 0) invalidBackup()
     return { places, visits: restored }

@@ -12,12 +12,19 @@ export interface Dish {
   photo?: Blob
 }
 
+export interface VisitLocation {
+  latitude: number
+  longitude: number
+}
+
 export interface Visit {
   id: string
   placeId: string
   date: string
   createdAt: string
   dishes: Dish[]
+  location?: VisitLocation
+  mapPreview?: Blob
 }
 
 export interface Journal {
@@ -32,6 +39,7 @@ export interface VisitInput {
   place: PlaceChoice
   date: string
   dishes: Dish[]
+  location?: VisitLocation
 }
 
 export const limits = {
@@ -40,6 +48,18 @@ export const limits = {
   dish: 140,
   note: 2000,
   photo: 5 * 1024 * 1024,
+  mapPreview: 512 * 1024,
+}
+
+export function validVisitLocation(value: unknown): value is VisitLocation {
+  if (!value || typeof value !== 'object') return false
+  const { latitude, longitude } = value as Partial<VisitLocation>
+  return typeof latitude === 'number' && Math.abs(latitude) <= 90
+    && typeof longitude === 'number' && Math.abs(longitude) <= 180
+}
+
+export function sameVisitLocation(first?: VisitLocation, second?: VisitLocation) {
+  return first?.latitude === second?.latitude && first?.longitude === second?.longitude
 }
 
 export function searchable(value: string) {

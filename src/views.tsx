@@ -3,6 +3,7 @@ import { ArrowRight, ChevronRight, MapPin, Pencil, Plus, Trash2, Utensils } from
 import { Link } from 'react-router-dom'
 import { formatDate, searchable, type Journal, type Place, type Visit } from './journal'
 import { BackLink, ConfirmDialog, EmptyState, ErrorMessage, Photo, SearchBox, Stars } from './ui'
+import { VisitMap } from './VisitMap'
 
 function VisitCards({ visits, places }: { visits: Visit[]; places: Place[] }) {
   const names = new Map(places.map((place) => [place.id, place.name]))
@@ -140,8 +141,9 @@ export function PlaceDetail({ place, journal }: { place: Place; journal: Journal
   )
 }
 
-export function VisitDetail({ visit, place, foodBackTo, editTo, onDelete }: {
-  visit: Visit; place: Place; foodBackTo?: string; editTo: string; onDelete: () => Promise<void>
+export function VisitDetail({ visit, place, foodBackTo, editTo, onDelete, reloadJournal }: {
+  visit: Visit; place: Place; foodBackTo?: string; editTo: string
+  onDelete: () => Promise<void>; reloadJournal: () => Promise<void>
 }) {
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -192,6 +194,10 @@ export function VisitDetail({ visit, place, foodBackTo, editTo, onDelete }: {
           </article>
         ))}
       </div>
+      {visit.location && (
+        <VisitMap visitId={visit.id} location={visit.location} preview={visit.mapPreview}
+          placeName={place.name} reloadJournal={reloadJournal} />
+      )}
       <div className="actions action-pair detail-actions">
         <Link className="button secondary" to={editTo}><Pencil size={17} aria-hidden="true" /> Editar</Link>
         <button className="button text-danger" type="button" onClick={() => setConfirm(true)}>

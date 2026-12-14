@@ -12,6 +12,14 @@ Luego puedes abrir Bocado desde el ícono, registrar visitas y buscar incluso en
 
 El diario se guarda en el almacenamiento local del navegador para esa instalación. En **Ajustes → Preparar copia → Guardar en Archivos** puedes exportar un ZIP con tus visitas y fotos. Al restaurar una copia válida, Bocado pide confirmación antes de reemplazar el diario del dispositivo.
 
+## Ubicación de una visita
+
+En **Lugar → Agregar ubicación**, puedes usar el GPS, buscar por nombre o dirección, o elegir un punto en el mapa. Puedes guardar una visita sin ubicación y agregarla o quitarla al editar. **Cómo llegar** abre Waze o Google Maps y en **Ajustes** puedes escoger una aplicación por defecto. Las imágenes descargadas se pueden consultar en modo avión y se incluyen en las copias de seguridad.
+
+Para habilitar la búsqueda, el selector de mapa y la descarga de miniaturas, crea una clave del [plan gratuito de Geoapify](https://www.geoapify.com/pricing/). En MyProjects, [restringe la clave](https://myprojects.geoapify.com/help/api-keys/) al dominio que publica la app mediante **Allowed HTTP referrers**. GitHub Pages comparte el mismo dominio entre los repositorios de una misma cuenta, y el navegador normalmente envía solo el origen en estas solicitudes. Usa una clave distinta para desarrollo, restringida a localhost.
+
+En GitHub, agrega la clave de publicación en **Settings → Secrets and variables → Actions → New repository secret** con el nombre `VITE_GEOAPIFY_KEY`. Luego ejecuta **Publicar Bocado** para que la compilación la incluya. Para desarrollo, asigna `VITE_GEOAPIFY_KEY` en `.env.local` antes de iniciar Vite. La clave se usa desde el navegador y será visible en la app publicada. Si falta la clave, puedes guardar un punto por GPS o coordenadas y abrir las indicaciones.
+
 ## Desarrollo desde Windows
 
 Requiere Node.js 20.19+ o 22.12+.

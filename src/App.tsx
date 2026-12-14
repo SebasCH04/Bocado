@@ -39,7 +39,7 @@ function VisitRoute({ journal, onChange, mode }: {
   if (mode === 'detail') {
     if (!visit || !place) return <Missing />
     return (
-      <VisitDetail visit={visit} place={place} foodBackTo={foodBackTo}
+      <VisitDetail visit={visit} place={place} foodBackTo={foodBackTo} reloadJournal={onChange}
         editTo={'/visitas/' + visit.id + '/editar' + visitSearch}
         onDelete={async () => {
           await deleteVisit(visit.id)
